@@ -58,15 +58,18 @@ body.render #stage { transform: none !important; }
 .stat small { font-family: "JetBrains Mono", monospace; font-weight: 400; font-size: 10px; color: var(--dim); letter-spacing: 0.4px; margin-top: 6px; text-transform: uppercase; }
 
 .spot {
-  position: absolute; right: 26px; bottom: 40px; max-width: 360px; text-align: right;
-  padding: 14px 18px; border-radius: 16px; background: rgba(10, 6, 10, 0.62);
+  position: absolute; right: 26px; bottom: 40px; max-width: min(460px, calc(100% - 52px)); text-align: right;
+  padding: 16px 20px; border-radius: 16px; background: rgba(10, 6, 10, 0.68);
   border: 1px solid rgba(255, 79, 134, 0.35); backdrop-filter: blur(10px);
   opacity: 0; pointer-events: none;
 }
 .spot-k { font-size: 9.5px; letter-spacing: 1.6px; text-transform: uppercase; color: var(--rose); }
-.spot-lang { font-family: "Space Grotesk", sans-serif; font-weight: 700; font-size: 26px; margin-top: 4px; letter-spacing: -0.5px; }
-.spot-native { font-size: 17px; color: var(--rose-soft); margin-top: 4px; font-family: "Noto Sans", sans-serif; }
-.spot-mean { font-size: 10.5px; color: var(--dim); margin-top: 6px; }
+.spot-lang { font-family: "Space Grotesk", sans-serif; font-weight: 700; font-size: 24px; margin-top: 4px; letter-spacing: -0.5px; }
+.spot-native {
+  font-size: 21px; line-height: 1.35; color: var(--rose-soft); margin-top: 6px;
+  font-family: "Cormorant Garamond", "Noto Serif", Georgia, serif;
+}
+.spot-mean { font-size: 10.5px; color: var(--dim); margin-top: 8px; }
 
 .quote {
   position: absolute; left: 0; right: 0; bottom: 108px; text-align: center;
@@ -112,7 +115,7 @@ body.full .caption, body.full .term { display: none; }
 
 body.render .controls, body.render .explore { display: none !important; }
 
-.controls { position: absolute; top: 22px; right: 26px; display: flex; gap: 8px; z-index: 5; }
+.controls { position: absolute; top: 22px; right: 26px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; z-index: 5; }
 .controls button, .explore button {
   font: inherit; cursor: pointer; color: #e9e1e6; font-size: 11.5px;
   padding: 8px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.12);
@@ -120,11 +123,13 @@ body.render .controls, body.render .explore { display: none !important; }
   transition: background .15s, border-color .15s;
 }
 .controls button:hover { background: rgba(255, 79, 134, 0.18); border-color: rgba(255, 79, 134, 0.55); }
-#overview { display: none; }
+#overview, #prev, #next { display: none; }
 body.exploring #skip { display: none; }
-body.exploring #overview { display: inline-block; }
+body.exploring #overview,
+body.exploring #prev,
+body.exploring #next { display: inline-block; }
 
-.explore { position: absolute; top: 22px; left: 26px; width: min(380px, calc(100% - 52px)); z-index: 6; opacity: 0; pointer-events: none; transition: opacity .6s; }
+.explore { position: absolute; top: 22px; left: 26px; width: min(440px, calc(100% - 52px)); z-index: 6; opacity: 0; pointer-events: none; transition: opacity .6s; }
 body.exploring .explore { opacity: 1; pointer-events: auto; }
 body:not(.full) .explore { top: 66px; }
 .search { position: relative; }
@@ -141,11 +146,18 @@ body:not(.full) .explore { top: 66px; }
   display: flex; justify-content: space-between; align-items: center; gap: 14px; text-align: left;
   border-radius: 12px; padding: 10px 14px; font-size: 12.5px;
 }
-.results button span { color: #fff; }
-.results button em { font-style: normal; color: var(--rose-soft); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60%; }
+.results button span { color: #fff; flex: none; }
+.results button em {
+  font-style: normal; color: var(--rose-soft); font-size: 15px;
+  font-family: "Cormorant Garamond", "Noto Serif", Georgia, serif;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 76%;
+}
 .results button.act, .results button:hover { background: rgba(255, 79, 134, 0.2); border-color: rgba(255, 79, 134, 0.6); }
 .results .none { font-size: 12px; color: var(--dim); padding: 10px 14px; }
 .hint { margin-top: 10px; font-size: 10.5px; color: var(--dim); letter-spacing: 0.3px; }
 body.full .chips { left: 26px; right: auto; top: 26px; }
 body.exploring .chips { display: none; }
-@media (max-width: 760px) { body.full .explore { top: 70px; } }
+@media (max-width: 760px) {
+  body.full .explore { top: 82px; }
+  .spot { left: 26px; right: 26px; text-align: left; }
+}
