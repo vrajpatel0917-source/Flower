@@ -18,15 +18,15 @@ import { updateUI, buildLog } from "./ui.js";
 
 // ---------------------------------------------------------------- timeline
 // 0 → 20s    bud, stem, bloom, macro and orbit
-// 20 → 29.7  "read": the camera zooms onto real words on the petals, one language at a time
-// 29.7 → 35  pull back to the full rose, quote, hold
-// then (live page only) explore mode: orbit, zoom, search any language
-const SPOT_LANGS = ["Tamil", "Hindi", "Korean", "Arabic", "French"];
+// 20 → 40.2  "read": the camera zooms onto featured letter lines on the petals
+// 40.2 → 45.5  pull back to the full rose, quote, hold
+// then (live page only) explore mode: orbit, zoom, search 1–37 or step with ← / →
+const SPOT_LINES = [6, 10, 14, 23, 30];
 const SPOT_START = 20.2;
-const SPOT_DUR = 1.9;
-const SPOT_END = SPOT_START + SPOT_LANGS.length * SPOT_DUR;
+const SPOT_DUR = 4.0;
+const SPOT_END = SPOT_START + SPOT_LINES.length * SPOT_DUR;
 const ROSE_END = 20.0; // rose animation is fully settled by here
-const DURATION = 35.0;
+const DURATION = SPOT_END + 5.3;
 
 const QS = new URLSearchParams(location.search);
 const RENDER_MODE = QS.has("render");
@@ -38,37 +38,63 @@ const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const smooth = (a, b, x) => { const k = clamp01((x - a) / (b - a)); return k * k * (3 - 2 * k); };
 const fold = (s) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
-// ---------------------------------------------------------------- spotlight phrases
+// ---------------------------------------------------------------- spotlight lines
+function balanceLines(ctx, text, maxSingleW = 1050) {
+  if (ctx.measureText(text).width <= maxSingleW) return [text];
+  const words = text.split(/\s+/);
+  if (words.length < 2) return [text];
+  let bestSplit = 1, bestDiff = Infinity;
+  for (let i = 1; i < words.length; i++) {
+    const l1 = words.slice(0, i).join(" ");
+    const l2 = words.slice(i).join(" ");
+    const diff = Math.abs(ctx.measureText(l1).width - ctx.measureText(l2).width);
+    if (diff < bestDiff) { bestDiff = diff; bestSplit = i; }
+  }
+  return [words.slice(0, bestSplit).join(" "), words.slice(bestSplit).join(" ")];
+}
+
 function phraseTexture(lang) {
-  const fs = 150;
+  const fs = 96;
+  const lineH = Math.round(fs * 1.28);
   const c = document.createElement("canvas");
   const ctx = c.getContext("2d");
   ctx.font = `500 ${fs}px ${lang.fontFamily}`;
-  const textW = Math.ceil(ctx.measureText(lang.phrase).width);
-  const padX = 260, H = Math.round(fs * 3.0);
+  const lines = balanceLines(ctx, lang.phrase);
+  const textW = Math.ceil(Math.max(...lines.map((line) => ctx.measureText(line).width)));
+  const textBlockH = lines.length * lineH;
+  const padX = 200, padY = Math.round(fs * 1.1);
+  const H = textBlockH + padY * 2;
   c.width = textW + padX * 2; c.height = H;
-  // soft dark backing so the phrase reads over bright petals
-  ctx.filter = "blur(46px)";
+
+  // soft dark backing so the line reads clearly over bright petals
+  ctx.filter = "blur(42px)";
   ctx.fillStyle = "rgba(6, 1, 4, 0.9)";
-  ctx.fillRect(padX * 0.55, H * 0.2, c.width - padX * 1.1, H * 0.6);
+  ctx.fillRect(padX * 0.5, padY * 0.55, c.width - padX, H - padY * 1.1);
   ctx.filter = "none";
+
   ctx.font = `500 ${fs}px ${lang.fontFamily}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.direction = lang.rtl ? "rtl" : "ltr";
-  ctx.shadowColor = "rgba(255, 70, 135, 1)";
-  ctx.shadowBlur = 34;
-  ctx.fillStyle = "#fff";
-  ctx.fillText(lang.phrase, c.width / 2, H * 0.53);
-  ctx.shadowBlur = 0;
-  ctx.fillText(lang.phrase, c.width / 2, H * 0.53);
+
+  const startY = H / 2 - ((lines.length - 1) * lineH) / 2;
+  lines.forEach((line, idx) => {
+    const y = startY + idx * lineH;
+    ctx.shadowColor = "rgba(255, 70, 135, 1)";
+    ctx.shadowBlur = 28;
+    ctx.fillStyle = "#fff";
+    ctx.fillText(line, c.width / 2, y);
+    ctx.shadowBlur = 0;
+    ctx.fillText(line, c.width / 2, y);
+  });
+
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
-  return { tex, aspect: c.width / H, textFrac: textW / c.width, textH: (fs * 1.25) / H };
+  return { tex, aspect: c.width / H, textFrac: textW / c.width, textH: textBlockH / H };
 }
 
-// Builds a glowing phrase on a real word of `langIndex`, preferring petals near azimuth `wantAz` (rose-local).
+// Builds a glowing sentence on a real word of `langIndex`, preferring petals near azimuth `wantAz` (rose-local).
 function makeSpot(metadata, roseGroup, langIndex, wantAz) {
   const lang = LANGUAGES[langIndex];
   const pick = (strict) => {
@@ -93,12 +119,12 @@ function makeSpot(metadata, roseGroup, langIndex, wantAz) {
   normal.y = 0.45;
   normal.normalize();
   const { tex, aspect, textFrac, textH } = phraseTexture(lang);
-  // text spans 0.5 units wide, unless it is short and would get too tall
-  let tw = 0.5;
+  // text spans 0.62 units wide, unless a short line would get too tall
+  let tw = 0.62;
   const th = (tw / textFrac / aspect) * textH;
-  if (th > 0.15) tw *= 0.15 / th;
+  if (th > 0.24) tw *= 0.24 / th;
   const w = tw / textFrac, h = w / aspect;
-  const frame = tw / 0.43; // camera distance that fills ~70% of the width
+  const frame = tw / 0.44; // camera distance that frames the wrapped line comfortably
   const mesh = new THREE.Mesh(
     new THREE.PlaneGeometry(w, h),
     new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, color: new THREE.Color("#ffe3ec"), opacity: 0 }),
@@ -109,6 +135,22 @@ function makeSpot(metadata, roseGroup, langIndex, wantAz) {
   mesh.visible = false;
   roseGroup.add(mesh);
   return { lang, langIndex, mesh, normal, frame };
+}
+
+// ---------------------------------------------------------------- search ranking
+function scoreEntry(l, q) {
+  const numStr = String(l.number);
+  const padded = numStr.padStart(2, "0");
+  const name = fold(l.name);
+  const shortName = `line ${numStr}`;
+  const phrase = fold(l.phrase);
+  const isDigits = /^\d+$/.test(q);
+  if (isDigits && l.number === parseInt(q, 10)) return 0;
+  if (isDigits && (numStr.startsWith(q) || padded.startsWith(q))) return 1;
+  if (name === q || shortName === q) return 2;
+  if (name.includes(q) || shortName.includes(q)) return 3;
+  if (phrase.includes(q)) return 4;
+  return Infinity;
 }
 
 // ---------------------------------------------------------------- scene
@@ -167,8 +209,9 @@ async function init() {
   petalMesh.renderOrder = 1;
   roseGroup.add(baseMesh, petalMesh);
 
-  const spots = SPOT_LANGS.map((name, i) => {
-    const s = makeSpot(data.metadata, roseGroup, LANGUAGES.findIndex((l) => l.name === name), 0.9 + i * 1.25);
+  const spots = SPOT_LINES.map((num, i) => {
+    const idx = Math.max(0, LANGUAGES.findIndex((l) => l.number === num));
+    const s = makeSpot(data.metadata, roseGroup, idx, 0.9 + i * 1.25);
     s.start = SPOT_START + i * SPOT_DUR;
     return s;
   });
@@ -209,7 +252,7 @@ async function init() {
       const local = clamp01((t - s.start) / SPOT_DUR);
       s.mesh.getWorldPosition(wp);
       wn.copy(s.normal).transformDirection(roseGroup.matrixWorld);
-      const dist = s.frame * (1.12 - 0.2 * smooth(0, 1, local));
+      const dist = s.frame * (1.12 - 0.18 * smooth(0, 1, local));
       desiredPos.copy(wp).addScaledVector(wn, dist).add(new THREE.Vector3(0, 0.04, 0));
       desiredTarget.copy(wp);
       follow = 3.6;
@@ -280,7 +323,7 @@ async function init() {
   let start = performance.now();
   let quoteFade = 1;
   const settledSnap = evaluateTimeline(ROSE_END);
-  let focus = null;        // spot currently focused in explore mode
+  let focus = null;        // line currently focused in explore mode
   let flying = false;
   const flyPos = new THREE.Vector3(), flyTarget = new THREE.Vector3();
   const searchCache = new Map();
@@ -290,6 +333,8 @@ async function init() {
     replay: document.getElementById("replay"),
     fs: document.getElementById("fs"),
     overview: document.getElementById("overview"),
+    prev: document.getElementById("prev"),
+    next: document.getElementById("next"),
     explore: document.getElementById("explore"),
     q: document.getElementById("q"),
     results: document.getElementById("results"),
@@ -356,19 +401,26 @@ async function init() {
     ui.q.blur();
   }
 
+  function stepLine(delta) {
+    if (mode !== "explore") enterExplore();
+    const base = focus ? focus.langIndex : (delta > 0 ? -1 : 0);
+    const next = (base + delta + LANGUAGES.length) % LANGUAGES.length;
+    focusLanguage(next);
+  }
+
   // ---- search
   let active = 0;
   function renderResults() {
     const q = fold(ui.q.value.trim());
     if (!q) { ui.results.innerHTML = ""; return; }
-    const hits = LANGUAGES.map((l, i) => ({ l, i }))
-      .filter(({ l }) => fold(l.name).includes(q) || fold(l.phrase).includes(q))
-      .sort((a, b) => fold(a.l.name).indexOf(q) - fold(b.l.name).indexOf(q))
+    const hits = LANGUAGES.map((l, i) => ({ l, i, score: scoreEntry(l, q) }))
+      .filter((h) => h.score !== Infinity)
+      .sort((a, b) => a.score - b.score || a.l.number - b.l.number)
       .slice(0, 7);
     active = Math.min(active, Math.max(0, hits.length - 1));
     ui.results.innerHTML = hits.length
       ? hits.map(({ l, i }, k) => `<button data-i="${i}" class="${k === active ? "act" : ""}"><span>${l.name}</span><em style="font-family:${l.fontFamily.replace(/"/g, "'")}" dir="${l.rtl ? "rtl" : "ltr"}">${l.phrase}</em></button>`).join("")
-      : `<div class="none">no language found</div>`;
+      : `<div class="none">no line found</div>`;
   }
   ui.q.addEventListener("input", () => { active = 0; renderResults(); });
   ui.q.addEventListener("focus", renderResults);
@@ -388,15 +440,20 @@ async function init() {
   ui.skip.addEventListener("click", enterExplore);
   ui.replay.addEventListener("click", replay);
   ui.overview.addEventListener("click", overview);
+  ui.prev?.addEventListener("click", () => stepLine(-1));
+  ui.next?.addEventListener("click", () => stepLine(1));
   ui.fs.addEventListener("click", () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()));
   window.addEventListener("keydown", (e) => {
-    if (e.target === ui.q) return;
+    if (e.target === ui.q || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === "Space") { e.preventDefault(); replay(); }
     else if (e.key === "f" || e.key === "F") ui.fs.click();
     else if (e.key === "Escape") overview();
-    else if (e.key === "/" || (mode === "explore" && e.key.length === 1 && /\p{L}/u.test(e.key))) {
+    else if (mode === "explore" && e.key === "ArrowRight") { e.preventDefault(); stepLine(1); }
+    else if (mode === "explore" && e.key === "ArrowLeft") { e.preventDefault(); stepLine(-1); }
+    else if (e.key === "/" || (mode === "explore" && e.key.length === 1 && /[\p{L}\p{N}]/u.test(e.key))) {
       if (mode !== "explore") enterExplore();
       ui.q.focus();
+      ui.q.select();
       if (e.key === "/") e.preventDefault();
     }
   });
